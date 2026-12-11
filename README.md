@@ -635,10 +635,38 @@ Upload options:
 | `-d` / `--duet` | Allow duets (`0`/`1`) | `0` |
 | `-st` / `--stitch` | Allow stitches (`0`/`1`) | `0` |
 | `-ai` / `--ailabel` | Label as AI-generated (`0`/`1`) | `0` |
+| `--product` | Tag a TikTok Shop product (`PRODUCT_ID[:CAPTION]`); repeat for multiple | — |
 | `-p` / `--proxy` | Proxy for this upload only | account's proxy |
 | `--no-proxy` | Ignore the account's saved proxy | — |
 
 `python cli.py ...` in this repository still works and is the same as `autotok ...`.
+
+### Tagging TikTok Shop products
+
+Tag one or more TikTok Shop products on a post using their product ID. You can optionally set a
+custom caption for each product anchor (what viewers see when they tap the product link; max 150
+characters). Works in the CLI, all three SDKs, the MCP server (`products` argument) and the web app.
+
+```bash
+# Single product, no custom caption (the product ID is used as the sticker text)
+autotok upload -u alice -v clip.mp4 -t "My post" --product 1730617687394256734
+
+# Custom caption, and multiple products
+autotok upload -u alice -v clip.mp4 -t "My post" \
+  --product "1730617687394256734:Limited offer!" \
+  --product "9876543210123456789:Check it out"
+```
+
+```python
+client.upload("clip.mp4", "My post", products=[
+    {"product_id": "1730617687394256734", "caption": "Limited offer!"},
+    {"product_id": "9876543210123456789"},          # caption defaults to the product id
+])
+```
+
+Product IDs must exist in your TikTok Shop seller account. This is implemented via TikTok's internal
+web product anchor payload (`type=33`, `content.product_id`, `content.add_from=2`), the same shape
+the TikTok web client sends.
 
 ---
 

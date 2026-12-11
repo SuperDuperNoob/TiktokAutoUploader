@@ -23,6 +23,8 @@ import (
 const (
 	// MaxCaptionLength is TikTok's caption limit, in characters (code points).
 	MaxCaptionLength = 2200
+	// ProductAnchorCaptionMax is the max length of a TikTok Shop product anchor caption.
+	ProductAnchorCaptionMax = 150
 	// MinScheduleDelay and MaxScheduleDelay bound how far ahead TikTok accepts a schedule.
 	MinScheduleDelay = 15 * time.Minute
 	MaxScheduleDelay = 30 * 24 * time.Hour
@@ -44,6 +46,13 @@ const (
 	Private Visibility = 1
 )
 
+// ProductTag is a TikTok Shop product to tag on the post. Caption is the product sticker text
+// (max ProductAnchorCaptionMax characters); empty uses the product ID.
+type ProductTag struct {
+	ProductID string
+	Caption   string
+}
+
 // UploadOptions say how to publish a video. The zero value publishes now, publicly, with
 // comments allowed and duets and stitches off, like the other packages' defaults.
 type UploadOptions struct {
@@ -58,6 +67,8 @@ type UploadOptions struct {
 	AllowStitch     bool
 	// AILabel labels the video as AI-generated.
 	AILabel bool
+	// Products are TikTok Shop products to tag via product anchors.
+	Products []ProductTag
 }
 
 // UploadResult is what TikTok returned for a successful post.
@@ -396,6 +407,10 @@ func (c *Client) upload(ctx context.Context, source videoSource, caption string,
 	if opts.Visibility != Public && opts.Visibility != Private {
 		return nil, newValidationError("visibility must be Public (0) or Private (1)")
 	}
+	anchors, err := productAnchors(opts.Products)
+	if err != nil {
+		return nil, err
+	}
 	// Fixed now, so a slow upload doesn't push the publish time back.
 	startedAt := time.Now()
 	if err := CheckSchedule(opts.Schedule, startedAt); err != nil {
@@ -439,7 +454,7 @@ func (c *Client) upload(ctx context.Context, source videoSource, caption string,
 	}
 
 	built := BuildCaption(ctx, caption, makeUserResolver(client, c.UserAgent, c.Timeout))
-	payload := buildPayload(id, videoID, caption, built, opts)
+	payload := buildPayload(id, videoID, caption, built, opts, anchors)
 	var scheduledFor time.Time
 	if scheduled {
 		ts := opts.Schedule.Unix()
@@ -688,13 +703,25 @@ type postCommonInfo struct {
 	PostType          int    `json:"post_type"`
 }
 
+type productAnchor struct {
+	Type    int                  `json:"type"`
+	Keyword string               `json:"keyword"`
+	Content productAnchorContent `json:"content"`
+}
+
+type productAnchorContent struct {
+	ProductID string `json:"product_id"`
+	Keyword   string `json:"keyword"`
+	AddFrom   int    `json:"add_from"`
+}
+
 type postFeature struct {
 	GeofencingRegions  []string           `json:"geofencing_regions"`
 	PlaylistName       string             `json:"playlist_name"`
 	PlaylistID         string             `json:"playlist_id"`
 	TCMParams          string             `json:"tcm_params"`
 	SoundExemption     int                `json:"sound_exemption"`
-	Anchors            []any              `json:"anchors"`
+	Anchors            []productAnchor    `json:"anchors"`
 	VeditCommonInfo    veditCommonInfo    `json:"vedit_common_info"`
 	PrivacySettingInfo privacySettingInfo `json:"privacy_setting_info"`
 	AIGCInfo           *aigcInfo          `json:"aigc_info,omitempty"`
@@ -739,11 +766,37 @@ func boolInt(b bool) int {
 	return 0
 }
 
-func buildPayload(creationID, videoID, caption string, built Caption, o *UploadOptions) *postPayload {
+// productAnchors turns opts.Products into TikTok Shop anchors (type 33), or a validation error.
+func productAnchors(products []ProductTag) ([]productAnchor, error) {
+	anchors := make([]productAnchor, 0, len(products))
+	for i, item := range products {
+		if strings.TrimSpace(item.ProductID) == "" {
+			return nil, newValidationError(fmt.Sprintf("products[%d] is missing a productId", i))
+		}
+		if utf8.RuneCountInString(item.Caption) > ProductAnchorCaptionMax {
+			return nil, newValidationError(fmt.Sprintf("products[%d] caption must be at most %d characters", i, ProductAnchorCaptionMax))
+		}
+		keyword := item.Caption
+		if keyword == "" {
+			keyword = item.ProductID
+		}
+		anchors = append(anchors, productAnchor{
+			Type:    33,
+			Keyword: keyword,
+			Content: productAnchorContent{ProductID: item.ProductID, Keyword: keyword, AddFrom: 2},
+		})
+	}
+	return anchors, nil
+}
+
+func buildPayload(creationID, videoID, caption string, built Caption, o *UploadOptions, anchors []productAnchor) *postPayload {
+	if anchors == nil {
+		anchors = []productAnchor{}
+	}
 	feature := &postFeature{
 		GeofencingRegions: []string{},
 		TCMParams:         `{"commerce_toggle_info":{}}`,
-		Anchors:           []any{},
+		Anchors:           anchors,
 		VeditCommonInfo:   veditCommonInfo{VideoID: videoID},
 		PrivacySettingInfo: privacySettingInfo{
 			VisibilityType: int(o.Visibility),

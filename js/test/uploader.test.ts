@@ -153,6 +153,41 @@ test("defaults are public, comments on, no AI label", async () => {
   const feature = publishCall(network.calls).body.feature_common_info_list[0];
   assert.deepEqual(feature.privacy_setting_info, { visibility_type: 0, allow_duet: 0, allow_stitch: 0, allow_comment: 1 });
   assert.equal("aigc_info" in feature, false);
+  assert.deepEqual(feature.anchors, []);
+});
+
+test("products become TikTok Shop anchors", async () => {
+  mockTikTok(network.agent, network.calls);
+  await client.upload(video, "shop this", {
+    products: [
+      { productId: "1730617687394256734", caption: "Limited offer!" },
+      { productId: "9876543210123456789" },
+    ],
+  });
+  const feature = publishCall(network.calls).body.feature_common_info_list[0];
+  assert.deepEqual(feature.anchors, [
+    { type: 33, keyword: "Limited offer!",
+      content: { product_id: "1730617687394256734", keyword: "Limited offer!", add_from: 2 } },
+    { type: 33, keyword: "9876543210123456789",
+      content: { product_id: "9876543210123456789", keyword: "9876543210123456789", add_from: 2 } },
+  ]);
+});
+
+test("invalid products are rejected before anything is sent", async () => {
+  mockTikTok(network.agent, network.calls);
+  const bad: [unknown, RegExp][] = [
+    [[{ caption: "no id" }], /missing a productId/],
+    [[{ productId: "  " }], /missing a productId/],
+    [[{ productId: "1", caption: "x".repeat(151) }], /at most 150 characters/],
+    [[{ productId: "1", caption: 42 }], /caption must be a string/],
+  ];
+  for (const [products, message] of bad) {
+    await assert.rejects(
+      client.upload(video, "x", { products: products as never }),
+      (e: Error) => e instanceof ValidationError && message.test(e.message),
+    );
+  }
+  assert.equal(network.calls.length, 0);
 });
 
 test("schedule sets an absolute timestamp", async () => {

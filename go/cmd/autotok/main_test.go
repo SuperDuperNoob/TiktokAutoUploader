@@ -89,6 +89,7 @@ func TestMistakesExitWithStatus2(t *testing.T) {
 		{"upload", "-u", "bob", "-t", "x"},
 		{"upload", "-u", "bob", "-v", "a.mp4", "-yt", "https://youtu.be/x", "-t", "x"},
 		{"upload", "-u", "bob", "-v", "a.mp4", "-t", "x", "-vi", "2"},
+		{"upload", "-u", "bob", "-v", "a.mp4", "-t", "x", "--product", ":no id"},
 		{"upload", "-u", "bob", "-v", "a.mp4", "-t", "x", "-p", "h:1", "--no-proxy"},
 		{"upload", "-u", "bob", "-v", "missing.mp4", "-t", "x"},
 		{"proxy", "set", "bob", "ftp://h:1"},
@@ -121,5 +122,28 @@ func TestShowWithoutAFlag(t *testing.T) {
 	home(t)
 	if code, out, errOut := cli(t, "show"); code != 1 || out != "Use -u to list accounts or -v to list videos.\n" || errOut != "" {
 		t.Errorf("%d %q %q", code, out, errOut)
+	}
+}
+
+func TestParseProducts(t *testing.T) {
+	got, err := parseProducts([]string{"1730617687394256734:Limited offer!", "9876543210123456789", "5:caption:with:colons"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []autotok.ProductTag{
+		{ProductID: "1730617687394256734", Caption: "Limited offer!"},
+		{ProductID: "9876543210123456789", Caption: ""},
+		{ProductID: "5", Caption: "caption:with:colons"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("products[%d]: got %+v, want %+v", i, got[i], want[i])
+		}
+	}
+	if _, err := parseProducts([]string{":no id"}); err == nil {
+		t.Error("missing product id should be an error")
 	}
 }

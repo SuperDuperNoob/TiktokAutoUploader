@@ -201,6 +201,37 @@ func intFlag(fs *flag.FlagSet, p *int, value int, usage string, names ...string)
 	}
 }
 
+// stringSliceValue collects a flag repeated on the command line, in order.
+type stringSliceValue []string
+
+func (s *stringSliceValue) String() string { return strings.Join(*s, ",") }
+
+func (s *stringSliceValue) Set(v string) error {
+	*s = append(*s, v)
+	return nil
+}
+
+func stringSliceFlag(fs *flag.FlagSet, p *[]string, names ...string) {
+	*p = nil
+	v := (*stringSliceValue)(p)
+	for _, n := range names {
+		fs.Var(v, n, "")
+	}
+}
+
+// parseProducts turns --product values (PRODUCT_ID[:CAPTION]) into product tags.
+func parseProducts(raw []string) ([]autotok.ProductTag, error) {
+	products := make([]autotok.ProductTag, 0, len(raw))
+	for i, item := range raw {
+		id, caption, _ := strings.Cut(item, ":")
+		if strings.TrimSpace(id) == "" {
+			return nil, &usageError{fmt.Sprintf("--product #%d is missing a product id: %q", i+1, item)}
+		}
+		products = append(products, autotok.ProductTag{ProductID: id, Caption: strings.TrimSpace(caption)})
+	}
+	return products, nil
+}
+
 // parse parses flags that may come before, between or after positional arguments.
 func parse(fs *flag.FlagSet, args []string) ([]string, error) {
 	var positional []string
@@ -378,6 +409,7 @@ Upload a video.
   -d, --duet N           allow duets (default 0)
   -st, --stitch N        allow stitches (default 0)
   -ai, --ailabel N       label as AI-generated (default 0)
+  --product ID[:CAPTION] tag a TikTok Shop product (repeat for multiple)
   -p, --proxy PROXY      proxy for this upload (default: the account's saved proxy)
   --no-proxy             ignore the account's saved proxy
 `
@@ -386,6 +418,7 @@ func cmdUpload(ctx context.Context, args []string, store *autotok.AccountStore) 
 	fs := newFlags("upload", uploadUsage)
 	var user, video, youtube, title, proxy string
 	var schedule, visibility, comment, duet, stitch, ailabel, brandOrganic, brandContent int
+	var products []string
 	var noProxy bool
 	stringFlag(fs, &user, "", "", "u", "user", "users")
 	stringFlag(fs, &video, "", "", "v", "video")
@@ -397,6 +430,7 @@ func cmdUpload(ctx context.Context, args []string, store *autotok.AccountStore) 
 	intFlag(fs, &duet, 0, "", "d", "duet")
 	intFlag(fs, &stitch, 0, "", "st", "stitch")
 	intFlag(fs, &ailabel, 0, "", "ai", "ailabel")
+	stringSliceFlag(fs, &products, "product")
 	stringFlag(fs, &proxy, "", "", "p", "proxy")
 	boolFlag(fs, &noProxy, "", "no-proxy")
 	// Accepted for compatibility with 1.x scripts; they were never sent to TikTok.
@@ -443,6 +477,13 @@ func cmdUpload(ctx context.Context, args []string, store *autotok.AccountStore) 
 		AllowDuet:       duet == 1,
 		AllowStitch:     stitch == 1,
 		AILabel:         ailabel == 1,
+	}
+	if len(products) > 0 {
+		tags, err := parseProducts(products)
+		if err != nil {
+			return err
+		}
+		opts.Products = tags
 	}
 	if schedule != 0 {
 		opts.Schedule = time.Now().Add(time.Duration(schedule) * time.Second)

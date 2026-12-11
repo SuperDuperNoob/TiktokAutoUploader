@@ -54,10 +54,12 @@ export { parseProxy, Proxy, type PlaywrightProxy, type ProxyScheme } from "./pro
 export { Signer, type Signature, type SignerLike, type SignerOptions } from "./signer.ts";
 export {
   Client,
+  PRODUCT_ANCHOR_CAPTION_MAX,
   resolveSchedule,
   resolveVideoPath,
   uploadVideo,
   type ClientOptions,
+  type ProductTag,
   type Schedule,
   type UploadOptions,
   type UploadResult,

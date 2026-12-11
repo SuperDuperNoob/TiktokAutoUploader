@@ -21,6 +21,8 @@ import { Signer, type Signature, type SignerLike } from "./signer.ts";
 import { signV4, type AwsCredentials } from "./sigv4.ts";
 
 export const MAX_CAPTION_LENGTH = 2200;
+/** Max characters for a TikTok Shop product anchor caption (the sticker text). */
+export const PRODUCT_ANCHOR_CAPTION_MAX = 150;
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 export const MIN_SCHEDULE_MS = 15 * MINUTE;
@@ -42,6 +44,12 @@ export type Visibility = "public" | "private" | 0 | 1;
 /** A video file path (or a name in your videos folder), a `file:` URL, or the video's bytes. */
 export type VideoInput = string | URL | Uint8Array;
 
+/** A TikTok Shop product to tag on the post. `caption` is the product sticker text. */
+export interface ProductTag {
+  productId: string;
+  caption?: string;
+}
+
 export interface UploadOptions {
   schedule?: Schedule;
   /** Default `"public"`. TikTok doesn't allow scheduling private videos. */
@@ -54,6 +62,8 @@ export interface UploadOptions {
   allowStitch?: boolean;
   /** Label the video as AI-generated. Default `false`. */
   aiLabel?: boolean;
+  /** TikTok Shop products to tag via product anchors. Default: none. */
+  products?: ProductTag[];
 }
 
 /** What TikTok returned for a successful post. */
@@ -155,6 +165,32 @@ function visibilityCode(value: Visibility): 0 | 1 {
   if (key === "public" || key === 0) return 0;
   if (key === "private" || key === 1) return 1;
   throw new ValidationError("visibility must be 0/'public' or 1/'private'");
+}
+
+/** Turn `products` into TikTok Shop anchors (type 33), or throw ValidationError. */
+function productAnchors(products: ProductTag[] | undefined): Json[] {
+  if (!products) return [];
+  if (!Array.isArray(products)) throw new ValidationError("products must be an array of {productId, caption}");
+  return products.map((item, i) => {
+    if (!item || typeof item !== "object") throw new ValidationError(`products[${i}] must be an object with productId`);
+    const pid = item.productId;
+    if (pid === undefined || pid === null || String(pid).trim() === "") {
+      throw new ValidationError(`products[${i}] is missing a productId`);
+    }
+    const caption = item.caption;
+    if (caption !== undefined && typeof caption !== "string") {
+      throw new ValidationError(`products[${i}] caption must be a string`);
+    }
+    if (caption !== undefined && [...caption].length > PRODUCT_ANCHOR_CAPTION_MAX) {
+      throw new ValidationError(`products[${i}] caption must be at most ${PRODUCT_ANCHOR_CAPTION_MAX} characters`);
+    }
+    const keyword = caption ? caption : String(pid);
+    return {
+      type: 33,
+      keyword,
+      content: { product_id: String(pid), keyword, add_from: 2 },
+    };
+  });
 }
 
 function creationId(): string {
@@ -298,13 +334,14 @@ export class Client {
    * check `error.retryable` before trying again.
    */
   async upload(video: VideoInput, caption: string, options: UploadOptions = {}): Promise<UploadResult> {
-    const { schedule, visibility = 0, allowComment = true, allowDuet = false, allowStitch = false, aiLabel = false } = options;
+    const { schedule, visibility = 0, allowComment = true, allowDuet = false, allowStitch = false, aiLabel = false, products, } = options;
     if (typeof caption !== "string" || !caption.trim()) throw new ValidationError("caption is required");
     // Counted in code points, like the Python package.
     if ([...caption].length > MAX_CAPTION_LENGTH) {
       throw new ValidationError(`caption must be at most ${MAX_CAPTION_LENGTH} characters`);
     }
     const vis = visibilityCode(visibility);
+    const anchors = productAnchors(products);
     // Fixed now, so a slow upload doesn't push the publish time back.
     const startedAt = Date.now();
     const publishAt = resolveSchedule(schedule, startedAt);
@@ -330,7 +367,7 @@ export class Client {
       const videoId = await this.#transfer(http, source);
 
       const { markup, textExtra } = await buildCaption(caption, makeUserResolver(http, this.userAgent, this.timeoutMs));
-      const payload = buildPayload({ creationId: id, videoId, caption, markup, textExtra, visibility: vis, allowComment, allowDuet, allowStitch, aiLabel });
+      const payload = buildPayload({ creationId: id, videoId, caption, markup, textExtra, visibility: vis, allowComment, allowDuet, allowStitch, aiLabel, anchors });
       let scheduledFor: Date | null = null;
       if (publishAt) {
         let ts = Math.floor(publishAt.getTime() / 1000);
@@ -498,6 +535,7 @@ function buildPayload(p: {
   allowDuet: boolean;
   allowStitch: boolean;
   aiLabel: boolean;
+  anchors?: Json[];
 }): { body: Json; feature: Json } {
   const feature: Json = {
     geofencing_regions: [],
@@ -505,7 +543,7 @@ function buildPayload(p: {
     playlist_id: "",
     tcm_params: '{"commerce_toggle_info":{}}',
     sound_exemption: 0,
-    anchors: [],
+    anchors: p.anchors ?? [],
     vedit_common_info: { draft: "", video_id: p.videoId },
     privacy_setting_info: {
       visibility_type: p.visibility,

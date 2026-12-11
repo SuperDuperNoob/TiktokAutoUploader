@@ -260,6 +260,9 @@ def create_server(store: Optional[AccountStore] = None, *,
         allow_duet: bool = False,
         allow_stitch: bool = False,
         ai_generated: Annotated[bool, Field(description="Label the post as AI-generated content.")] = False,
+        products: Annotated[Optional[list[dict]], Field(description="TikTok Shop products to tag. Each item: "
+            "{\"product_id\": \"...\", \"caption\": \"...\"} — caption (max 150 chars) is the text on the "
+            "product sticker; omit it to use the product id.")] = None,
         repost: Annotated[bool, Field(description="Post again even though this server already uploaded (or may "
                                                   "have uploaded) the same video with the same caption to this "
                                                   "account. Only when the user asks for a second post.")] = False,
@@ -294,7 +297,7 @@ def create_server(store: Optional[AccountStore] = None, *,
                 result = client.upload(
                     source, caption, schedule=schedule, visibility="private" if private else "public",
                     allow_comment=allow_comments, allow_duet=allow_duet, allow_stitch=allow_stitch,
-                    ai_label=ai_generated,
+                    ai_label=ai_generated, products=products,
                 )
                 out = {"account": account, "video_id": result.video_id,
                        "status": "scheduled" if result.scheduled_for else "published"}

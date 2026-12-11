@@ -277,3 +277,40 @@ def test_scheduled_datetime_is_kept_exactly(client, video_file):
     when = datetime.now(timezone.utc).replace(microsecond=0) + timedelta(hours=2)
     result = client.upload(video_file, "later", schedule=when)
     assert result.scheduled_for == when
+
+
+@responses.activate
+def test_products_become_tiktok_shop_anchors(client, video_file):
+    mock_tiktok(responses)
+    client.upload(video_file, "shop this", products=[
+        {"product_id": "1730617687394256734", "caption": "Limited offer!"},
+        {"product_id": "9876543210123456789"},
+    ])
+    feature = json.loads(publish_call(responses).request.body)["feature_common_info_list"][0]
+    assert feature["anchors"] == [
+        {"type": 33, "keyword": "Limited offer!",
+         "content": {"product_id": "1730617687394256734", "keyword": "Limited offer!", "add_from": 2}},
+        {"type": 33, "keyword": "9876543210123456789",
+         "content": {"product_id": "9876543210123456789", "keyword": "9876543210123456789", "add_from": 2}},
+    ]
+
+
+@responses.activate
+def test_no_products_keeps_empty_anchors(client, video_file):
+    mock_tiktok(responses)
+    client.upload(video_file, "plain")
+    feature = json.loads(publish_call(responses).request.body)["feature_common_info_list"][0]
+    assert feature["anchors"] == []
+
+
+@pytest.mark.parametrize("products", [
+    [{"caption": "no id"}],
+    [{"product_id": "  "}],
+    [{"product_id": "1", "caption": "x" * 151}],
+    [{"product_id": "1", "caption": 42}],
+    ["1730617687394256734"],
+    "1730617687394256734",
+])
+def test_invalid_products_rejected_before_upload(client, video_file, products):
+    with pytest.raises(ValidationError, match="product"):
+        client.upload(video_file, "x", products=products)

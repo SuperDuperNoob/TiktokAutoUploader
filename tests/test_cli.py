@@ -110,3 +110,26 @@ def test_version(capsys):
     with pytest.raises(SystemExit):
         run("--version")
     assert "autotok" in capsys.readouterr().out
+
+def test_upload_product_flags(saved_account, monkeypatch):
+    seen = {}
+
+    def fake_upload(self, video, caption, **kw):
+        seen.update(kw)
+        return UploadResult(video_id="v9", creation_id="c")
+
+    monkeypatch.setattr("autotok.uploader.Client.upload", fake_upload)
+    # Caption keeps its own colon: split is on the first colon only.
+    rc = run("upload", "-u", "alice", "-v", "clip.mp4", "-t", "hi",
+             "--product", "1730617687394256734:Limited: offer!",
+             "--product", "9876543210123456789")
+    assert rc == 0
+    assert seen["products"] == [
+        {"product_id": "1730617687394256734", "caption": "Limited: offer!"},
+        {"product_id": "9876543210123456789", "caption": None},
+    ]
+
+
+def test_upload_product_missing_id_is_an_error(saved_account, capsys):
+    assert run("upload", "-u", "alice", "-v", "clip.mp4", "-t", "hi", "--product", ":no id") == 2
+    assert "product id" in capsys.readouterr().err

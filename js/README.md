@@ -45,6 +45,7 @@ await client.upload("clip.mp4", "Going live tomorrow #fyp @friend", {
   allowDuet: false,
   allowStitch: false,
   aiLabel: false,
+  products: [{ productId: "1730617687394256734", caption: "Limited offer!" }],  // TikTok Shop tags
 });
 ```
 

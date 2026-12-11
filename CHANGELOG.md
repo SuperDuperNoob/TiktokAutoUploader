@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+- TikTok Shop product anchors on TikTok videos (`products`), in the Python, TypeScript and Go
+  packages, both CLIs (`--product PRODUCT_ID[:CAPTION]`, repeatable), the MCP server and the web app.
+  Each product becomes a type-33 anchor with the caption (max 150 characters) as the sticker text;
+  without a caption the product id is used. Product IDs must exist in the TikTok Shop seller account.
+
 ### Fixed
 - A proxy written as `http://host:port:user:pass` (the provider export format with a scheme added,
   which isn't valid) was rejected with an error message that showed the password. The message no

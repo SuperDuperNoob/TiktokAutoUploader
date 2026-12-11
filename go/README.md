@@ -91,6 +91,9 @@ fmt.Println("posted", result.VideoID)
 - **Post options.** The zero `UploadOptions` publishes now and publicly, with comments on and duets,
   stitches and the AI-generated label off: the same defaults as the other packages.
 - **Hashtags and @mentions** become clickable, with emoji-safe offsets.
+- **TikTok Shop products.** `Products: []autotok.ProductTag{{ProductID: "123", Caption: "Sale!"}}`
+  tags products on the post via product anchors; `Caption` is the sticker text (max 150 characters,
+  empty uses the product ID). The CLI takes `--product ID[:CAPTION]`, repeatable.
 - **Cancellation.** Every call takes a `context.Context`, so you can cancel an upload or give it a
   deadline.
 - **Many uploads?** Start the signing browser once instead of for each upload:

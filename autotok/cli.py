@@ -58,6 +58,9 @@ def build_parser() -> argparse.ArgumentParser:
     up.add_argument("-d", "--duet", type=int, choices=[0, 1], default=0, help="allow duets")
     up.add_argument("-st", "--stitch", type=int, choices=[0, 1], default=0, help="allow stitches")
     up.add_argument("-ai", "--ailabel", type=int, choices=[0, 1], default=0, help="label as AI-generated")
+    up.add_argument("--product", action="append", default=[],
+                    help="tag a TikTok Shop product. Repeat for multiple. Format: PRODUCT_ID[:CAPTION]. "
+                         "Caption (max 150 chars) is the text on the product sticker." )
     proxy_group = up.add_mutually_exclusive_group()
     proxy_group.add_argument("-p", "--proxy", help="proxy for this upload (default: the account's saved proxy)")
     proxy_group.add_argument("--no-proxy", action="store_true", help="ignore the account's saved proxy")
@@ -157,6 +160,19 @@ def _show_live_url(url: str) -> None:
         pass
 
 
+def _parse_product_args(raw: list[str]) -> list[dict]:
+    """Parse ``--product PRODUCT_ID[:CAPTION]`` into [{"product_id": ..., "caption": ...}]."""
+    out = []
+    for i, item in enumerate(raw or []):
+        # Split on the FIRST colon only: captions may contain colons.
+        pid, sep, caption = item.partition(":")
+        pid = pid.strip()
+        if not pid:
+            raise ValidationError(f"--product #{i + 1} is missing a product id: {item!r}")
+        out.append({"product_id": pid, "caption": caption.strip() if sep else None})
+    return out
+
+
 def cmd_upload(args, store: AccountStore) -> int:
     from .uploader import Client
 
@@ -186,6 +202,7 @@ def cmd_upload(args, store: AccountStore) -> int:
         allow_duet=bool(args.duet),
         allow_stitch=bool(args.stitch),
         ai_label=bool(args.ailabel),
+        products=_parse_product_args(getattr(args, "product", [])) or None,
     )
     when = f" (scheduled for {result.scheduled_for.astimezone():%Y-%m-%d %H:%M %Z})" if result.scheduled_for else ""
     print(f"Published{when}. Video id: {result.video_id}")

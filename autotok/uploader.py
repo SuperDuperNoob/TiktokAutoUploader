@@ -41,6 +41,8 @@ SHORT_SCHEDULE_WINDOW = timedelta(days=10)
 CHUNK_SIZE = 5 * 1024 * 1024
 DEFAULT_DATACENTER = "useast2a"
 AID = 1988
+# Product anchor captions: the light repo's README says max 150 chars.
+PRODUCT_ANCHOR_CAPTION_MAX = 150
 
 Schedule = Union[int, float, timedelta, datetime, None]
 
@@ -97,6 +99,45 @@ def _visibility(value) -> int:
     if key not in mapping or isinstance(value, bool):
         raise ValidationError("visibility must be 0/'public' or 1/'private'")
     return mapping[key]
+
+
+def _product_anchors(products) -> list:
+    """Turn ``products`` into TikTok Shop anchors, or raise ValidationError.
+
+    Each product is ``{"product_id": str, "caption": str (optional)}``.
+    The anchor shape mirrors the light repo's mitmproxy capture: type 33,
+    content.product_id, content.keyword (falls back to the product id),
+    content.add_from=2.
+    """
+    if products is None:
+        return []
+    if not isinstance(products, (list, tuple)):
+        raise ValidationError("products must be a list of {'product_id': ..., 'caption': ...}")
+    anchors = []
+    for i, item in enumerate(products):
+        if not isinstance(item, dict):
+            raise ValidationError(f"products[{i}] must be a dict with 'product_id'")
+        pid = item.get("product_id")
+        if pid is None or str(pid).strip() == "":
+            raise ValidationError(f"products[{i}] is missing a product_id")
+        caption = item.get("caption")
+        if caption is not None and not isinstance(caption, str):
+            raise ValidationError(f"products[{i}] caption must be a string")
+        if caption is not None and len(caption) > PRODUCT_ANCHOR_CAPTION_MAX:
+            raise ValidationError(
+                f"products[{i}] caption must be at most {PRODUCT_ANCHOR_CAPTION_MAX} characters"
+            )
+        keyword = caption if caption else str(pid)
+        anchors.append({
+            "type": 33,
+            "keyword": keyword,
+            "content": {
+                "product_id": str(pid),
+                "keyword": keyword,
+                "add_from": 2,
+            },
+        })
+    return anchors
 
 
 def _crc32(data: bytes) -> str:
@@ -199,12 +240,17 @@ class Client:
         allow_duet: bool = False,
         allow_stitch: bool = False,
         ai_label: bool = False,
+        products: "list[dict] | None" = None,
     ) -> UploadResult:
         """Upload ``video`` and publish it with ``caption``.
 
         ``schedule`` is seconds from now, a ``timedelta`` or an aware
         ``datetime`` between 15 minutes and 30 days ahead (TikTok-side
-        scheduling; some accounts only get 10 days). Raises a subclass of
+        scheduling; some accounts only get 10 days). ``products`` is an
+        optional list of TikTok Shop products to tag, each
+        ``{"product_id": str, "caption": str (optional)}``; ``caption``
+        is the text viewers see on the product sticker (max 150 chars,
+        defaulting to the product id). Raises a subclass of
         :class:`AutotokError` on failure.
         """
         if not isinstance(caption, str) or not caption.strip():
@@ -212,6 +258,7 @@ class Client:
         if len(caption) > MAX_CAPTION_LENGTH:
             raise ValidationError(f"caption must be at most {MAX_CAPTION_LENGTH} characters")
         vis = _visibility(visibility)
+        anchors = _product_anchors(products)
         delay = schedule_delay(schedule)
         if delay is not None and vis == 1:
             raise ValidationError("TikTok does not allow scheduling private videos")
@@ -240,7 +287,7 @@ class Client:
             )
             scheduled_for = None
             payload = self._payload(creation_id, video_id, caption, caption_markup, text_extra,
-                                    vis, allow_comment, allow_duet, allow_stitch, ai_label)
+                                    vis, allow_comment, allow_duet, allow_stitch, ai_label, anchors)
             if publish_at is not None:
                 ts = int(publish_at.timestamp())
                 earliest = int(time.time() + MIN_SCHEDULE.total_seconds())
@@ -351,14 +398,14 @@ class Client:
 
     @staticmethod
     def _payload(creation_id, video_id, caption, markup, text_extra, visibility,
-                 allow_comment, allow_duet, allow_stitch, ai_label) -> dict:
+                 allow_comment, allow_duet, allow_stitch, ai_label, anchors=None) -> dict:
         feature = {
             "geofencing_regions": [],
             "playlist_name": "",
             "playlist_id": "",
             "tcm_params": '{"commerce_toggle_info":{}}',
             "sound_exemption": 0,
-            "anchors": [],
+            "anchors": anchors if anchors is not None else [],
             "vedit_common_info": {"draft": "", "video_id": video_id},
             "privacy_setting_info": {
                 "visibility_type": visibility,
@@ -445,6 +492,7 @@ def upload_video(
     allow_duet: bool = False,
     allow_stitch: bool = False,
     ai_label: bool = False,
+    products: "list[dict] | None" = None,
     proxy: "str | Proxy | None | bool" = True,
     store: AccountStore | None = None,
 ) -> UploadResult:
@@ -452,7 +500,7 @@ def upload_video(
     acct = account if isinstance(account, Account) else (store or AccountStore()).load(account)
     return Client(acct, proxy=proxy).upload(
         video, caption, schedule=schedule, visibility=visibility, allow_comment=allow_comment,
-        allow_duet=allow_duet, allow_stitch=allow_stitch, ai_label=ai_label,
+        allow_duet=allow_duet, allow_stitch=allow_stitch, ai_label=ai_label, products=products,
     )
 
 

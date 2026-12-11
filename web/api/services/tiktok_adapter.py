@@ -40,6 +40,7 @@ def upload_from_options(username: str, video_path: str, title: str, options: dic
             allow_duet=bool(int(options.get("allow_duet", 0))),
             allow_stitch=bool(int(options.get("allow_stitch", 0))),
             ai_label=bool(int(options.get("ai_label", 0))),
+            products=options.get("products") or None,
         )
     except AutotokError as exc:
         return UploadOutcome(ok=False, message=str(exc), retryable=exc.retryable,
