@@ -4,7 +4,7 @@
   <img src="https://user-images.githubusercontent.com/52138450/111885490-04ab6680-89c0-11eb-955a-f833577b4406.png" width="35%" alt="TiktokAutoUploader logo">
 </p>
 
-<p align="center">Upload and schedule TikTok videos from the command line, Python, TypeScript or Go, with a proxy per account.</p>
+<p align="center">Upload and schedule TikTok videos from the command line, Python, TypeScript or Go, with a proxy per account — and tag TikTok Shop products on your posts.</p>
 <p align="center"><code>uv tool install autotok</code> · <code>npm install autotok</code> · one login · one command per upload</p>
 
 <p align="center">
@@ -12,9 +12,8 @@
   <a href="https://www.npmjs.com/package/autotok"><img alt="npm" src="https://img.shields.io/npm/v/autotok?label=npm"></a>
   <a href="#typescript-sdk"><img alt="TypeScript types included" src="https://img.shields.io/npm/types/autotok"></a>
   <a href="https://pkg.go.dev/github.com/makiisthenes/TiktokAutoUploader/go"><img alt="Go Reference" src="https://pkg.go.dev/badge/github.com/makiisthenes/TiktokAutoUploader/go.svg"></a>
-  <a href="https://github.com/makiisthenes/TiktokAutoUploader/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/makiisthenes/TiktokAutoUploader/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/SuperDuperNoob/TiktokAutoUploader/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/SuperDuperNoob/TiktokAutoUploader/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
-  <a href="https://www.linkedin.com/in/michael-p-88b015200/"><img alt="LinkedIn" src="https://img.shields.io/badge/LinkedIn-0077B5?style=flat-square&logo=linkedin&logoColor=white"></a>
   <img alt="Stars" src="https://img.shields.io/github/stars/makiisthenes/TiktokAutoUploader">
   <img alt="Forks" src="https://img.shields.io/github/forks/makiisthenes/TiktokAutoUploader">
 </p>
@@ -25,6 +24,25 @@
   </a>
 </p>
 <p align="center"><sub>Click the video to watch it with sound.</sub></p>
+
+---
+
+## About this fork
+
+This is [SuperDuperNoob's fork](https://github.com/SuperDuperNoob/TiktokAutoUploader) of
+[makiisthenes/TiktokAutoUploader](https://github.com/makiisthenes/TiktokAutoUploader). The rest of
+this README is upstream autotok's documentation; the fork adds one feature on top:
+
+- **TikTok Shop product anchors** (`ed704c1`) — tag TikTok Shop products on uploads via
+  `--product PRODUCT_ID[:CAPTION]` in the Python and Go CLIs, and a `products` option in the Python,
+  TypeScript and Go SDKs, the MCP server and the web app. See
+  [Tagging TikTok Shop products](#tagging-tiktok-shop-products). Upstream `main` is otherwise
+  untouched, so syncing is a plain `git merge upstream/main`.
+
+Everything else — installs, SDKs, proxies, cloud browsers, the web app — works exactly as upstream
+describes in the rest of this README. Released install commands (`uv tool install autotok`, `npm install autotok`,
+the Go binary) still point at upstream's packages; to use the fork's product anchors, install from
+this repo (`uv tool install git+https://github.com/SuperDuperNoob/TiktokAutoUploader` for Python).
 
 ---
 
@@ -272,6 +290,7 @@ BROWSERBASE_API_KEY=bb_live_...
 - **Multiple accounts**: log in once per account and upload by name.
 - **Scheduling**: TikTok-side scheduling from 15 minutes to 30 days ahead (TikTok limits some accounts to 10 days). The self-hosted web app adds a scheduler with no time limit.
 - **Post settings**: public or private, and comments, duets, stitches and the AI-generated label on or off.
+- **TikTok Shop product anchors**: tag Shop products on a post with `--product PRODUCT_ID[:CAPTION]` (repeatable) in every CLI and SDK — see [Tagging TikTok Shop products](#tagging-tiktok-shop-products).
 - **Clickable hashtags and @mentions**, emoji-safe.
 - **YouTube links** download automatically with [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 - **Python SDK, CLI, and an optional web app** (Docker) with a browser-based login.
